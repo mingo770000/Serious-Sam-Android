@@ -17,25 +17,21 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Prepare SDK
+        shell: bash
         run: |
           sudo chmod -R a+rwX "$ANDROID_HOME" || true
           SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | head -1)
           yes | "$SDKM" --licenses > /dev/null || true
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          [ -f signing.properties ]  cp signing.properties.example signing.properties  true
+          cp -n signing.properties.example signing.properties || true
       - name: Build
+        shell: bash
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew assembleDebug --console=plain --no-configuration-cache \
-            -Pandroid.useAndroidX=true -Pandroid.enableJetifier=true \
-            -Pandroid.defaults.buildfeatures.buildconfig=true 2>&1 | tee build.log
-          code=${PIPESTATUS[0]}
-          if [ $code -ne 0 ]; then
-            echo "=========== ملخص الخطأ ==========="
-            grep -n -A25 "What went wrong" build.log | head -60
-            grep -n "error:" build.log | head -30
-          fi
+          ./gradlew assembleDebug --console=plain --no-configuration-cache -Pandroid.useAndroidX=true -Pandroid.enableJetifier=true -Pandroid.defaults.buildfeatures.buildconfig=true 2>&1 | tee build.log
+          code=$?
+          if test "$code" -ne 0; then echo "=========== ملخص الخطأ ==========="; grep -n -A25 "What went wrong" build.log | head -60; grep -n "error:" build.log | head -30; fi
           exit $code
       - uses: actions/upload-artifact@v4
         with:
