@@ -24,6 +24,15 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           cp -n signing.properties.example signing.properties || true
+      - name: Diagnose
+        shell: bash
+        run: |
+          echo "=== DedicatedServer in cmake files ==="
+          grep -rn "DedicatedServer" --include=CMakeLists.txt --include=*.cmake . | head -20 || true
+          echo "=== Global.h locations ==="
+          find . -ipath "*EntitiesMP/global.h" | head -5 || true
+          echo "=== app gradle cmake ==="
+          grep -n -i "cmake" app/build.gradle | head -20 || true
       - name: Build
         shell: bash
         run: |
