@@ -7,6 +7,7 @@ jobs:
     timeout-minutes: 90
     env:
       GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
+      LDFLAGS: -Wl,--no-dependent-libraries
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,23 +26,22 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           cp -n signing.properties.example signing.properties || true
           chmod +x gradlew
-      - name: Patch and inspect
+      - name: Patch sources
         shell: bash
         run: |
           sed -i 's/add_subdir(DedicatedServer)/# add_subdir(DedicatedServer)/' Serious-Engine/Sources/CMakeLists.txt
-          echo "=== after patch ==="
-          grep -n "DedicatedServer" Serious-Engine/Sources/CMakeLists.txt || true
-          echo "=== app gradle ==="
-          grep -n -i "DedicatedServer" app/build.gradle || true
-          echo "=== tasks ==="
-          ./gradlew -q tasks --all 2>/dev/null | grep -i "assemble" | head -30 || true
+          echo "=== MSVC pragmas found ==="
+          grep -rnE '^\s*#\s*pragma\s+comment\s*\(\s*lib' Serious-Engine/Sources --include=*.cpp --include=*.h --include=*.c --include=*.hpp | head -30 || true
+          grep -rlE '^\s*#\s*pragma\s+comment\s*\(\s*lib' Serious-Engine/Sources --include=*.cpp --include=*.h --include=*.c --include=*.hpp | xargs -r sed -i -E '/^\s*#\s*pragma\s+comment\s*\(\s*lib/d' || true
+          echo "=== remaining ==="
+          grep -rnE 'pragma\s+comment' Serious-Engine/Sources | head -10 || true
       - name: Build
         shell: bash
         run: |
           set +e
           ./gradlew assembleDebug --console=plain --no-configuration-cache -Pandroid.useAndroidX=true -Pandroid.enableJetifier=true -Pandroid.defaults.buildfeatures.buildconfig=true 2>&1 | tee build.log
           code=${PIPESTATUS[0]}
-          if test "$code" -ne 0; then echo "=========== ملخص الخطأ ==========="; grep -n -A25 "What went wrong" build.log | head -60; grep -n "error:" build.log | head -30; fi
+          if test "$code" -ne 0; then echo "=========== ملخص الخطأ ==========="; grep -n "error:" build.log | head -40; grep -n -A25 "What went wrong" build.log | head -60; fi
           exit $code
       - uses: actions/upload-artifact@v4
         with:
