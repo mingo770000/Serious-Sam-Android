@@ -24,23 +24,25 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           cp -n signing.properties.example signing.properties || true
+          chmod +x gradlew
+      - name: Patch and inspect
+        shell: bash
+        run: |
+          sed -i 's/add_subdir(DedicatedServer)/# add_subdir(DedicatedServer)/' Serious-Engine/Sources/CMakeLists.txt
+          echo "=== after patch ==="
+          grep -n "DedicatedServer" Serious-Engine/Sources/CMakeLists.txt || true
+          echo "=== app gradle ==="
+          grep -n -i "DedicatedServer" app/build.gradle || true
+          echo "=== tasks ==="
+          ./gradlew -q tasks --all 2>/dev/null | grep -i "assemble" | head -30 || true
       - name: Build
         shell: bash
         run: |
-          chmod +x gradlew
           set +e
-          OPTS="--console=plain --no-configuration-cache -Pandroid.useAndroidX=true -Pandroid.enableJetifier=true -Pandroid.defaults.buildfeatures.buildconfig=true"
-          for i in 1 2 3; do echo "=== attempt $i ==="; ./gradlew assembleDebug $OPTS 2>&1 | tee build.log; code=${PIPESTATUS[0]}; if test "$code" -eq 0; then break; fi; done
+          ./gradlew assembleDebug --console=plain --no-configuration-cache -Pandroid.useAndroidX=true -Pandroid.enableJetifier=true -Pandroid.defaults.buildfeatures.buildconfig=true 2>&1 | tee build.log
+          code=${PIPESTATUS[0]}
           if test "$code" -ne 0; then echo "=========== ملخص الخطأ ==========="; grep -n -A25 "What went wrong" build.log | head -60; grep -n "error:" build.log | head -30; fi
           exit $code
-      - name: Debug info
-        if: failure()
-        shell: bash
-        run: |
-          echo "=== Global.h ==="
-          find . -ipath "*entitiesmp/global.h" | head -5
-          echo "=== DedicatedServer CMakeLists ==="
-          head -50 Serious-Engine/Sources/DedicatedServer/CMakeLists.txt
       - uses: actions/upload-artifact@v4
         with:
           name: SeriousSam-APK
