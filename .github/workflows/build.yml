@@ -4,6 +4,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -12,26 +15,30 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Install SDK parts
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare SDK
         run: |
+          sudo chmod -R a+rwX "$ANDROID_HOME" || true
           SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | head -1)
-          echo "sdkmanager at: $SDKM"
           yes | "$SDKM" --licenses > /dev/null || true
-          "$SDKM" "platforms;android-28" "build-tools;28.0.3" "cmake;3.10.2.4988404" "ndk;21.4.7075529"
-      - name: local.properties
-        run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          echo "ndk.dir=$ANDROID_HOME/ndk/21.4.7075529" >> local.properties
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 8
+          [ -f signing.properties ]  cp signing.properties.example signing.properties  true
       - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew --version
-          ./gradlew assembleDebug --console=plain
+          set +e
+          ./gradlew assembleDebug --console=plain --no-configuration-cache \
+            -Pandroid.useAndroidX=true -Pandroid.enableJetifier=true \
+            -Pandroid.defaults.buildfeatures.buildconfig=true 2>&1 | tee build.log
+          code=${PIPESTATUS[0]}
+          if [ $code -ne 0 ]; then
+            echo "=========== ملخص الخطأ ==========="
+            grep -n -A25 "What went wrong" build.log | head -60
+            grep -n "error:" build.log | head -30
+          fi
+          exit $code
       - uses: actions/upload-artifact@v4
         with:
           name: SeriousSam-APK
           path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
